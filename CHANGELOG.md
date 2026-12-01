@@ -6,7 +6,222 @@ semantic versioning once a public API exists.
 
 ## [Unreleased]
 
+### Added — selection outlines and debug lines (ADR 0042)
+
+- `CG_CAPABILITY_SELECTION_OUTLINE`:
+  - `cg_instance_desc::flags` (`CG_INSTANCE_FLAG_SELECTED`, `_ACTIVE`);
+  - outline and line style fields appended to `cg_render_settings`.
+- Selected objects get a Blender-style outline: a 2 px anti-aliased band
+  outside their visible silhouette, in Cyber's electric cyan, with a
+  brighter cyan for the active object.
+  - A new pass (`selection.hlsl`) builds the mask at the output resolution
+    from four unjittered rays per pixel against the selected objects. The
+    outline is therefore sharp and still at any render scale.
+  - Selection changes never restart lighting or history.
+- `draw_debug_lines` is implemented, and Photon reports
+  `CG_CAPABILITY_DEBUG_LINES`:
+  - world-space lines, up to 32,768;
+  - rasterised by a new compute pass (`lines.hlsl`) at the screen
+    resolution;
+  - depth-tested against the scene, with parts behind geometry drawn at 30 %
+    opacity.
+- Hosts built against the older, shorter `cg_instance_desc` are still
+  accepted.
+
+### Fixed — saw-toothed shadows and dotted outlines (ADR 0041)
+
+- Box shadows are computed exactly (a slab test and the angle to the
+  silhouette edges) instead of by a nine-step search whose error turned
+  shadow outlines into a sawtooth. Cylinders and ellipsoids search in 20
+  steps.
+- Temporal super resolution stores each pixel's own surface distance and
+  accepts history from any surface between the nearest and farthest around
+  the pixel: outlines against the sky no longer flicker as a row of dots.
+- The default fog is thinner (0.0025): a clear day.
+
+### Fixed — soft, grey image at low render scales (ADR 0040)
+
+- Under temporal upscaling, procedural material detail is filtered to the
+  screen pixel instead of the render pixel (TSR mip bias). At Auto's 40% floor
+  the floor's tile lines no longer blur away.
+- Temporal super resolution reads its history with Catmull-Rom inside
+  surfaces while the camera moves, so moving views no longer soften frame by
+  frame.
+- Auto exposure meters to 18% grey with a +0.6 EV bias. Sunlit scenes read
+  bright instead of grey. The atmosphere's haze is lighter, so the sky is a
+  deeper blue.
+
+### Fixed — noise and flicker while moving or editing (ADR 0039)
+
+- Updating a material (hosts re-send it with every transform) no longer marks
+  the scene as rebuilt: dragging an object restarted the temporal history and
+  every irradiance probe each frame, so every edge in the scene aliased and
+  the indirect light shimmered. It now counts as a lighting change, and only
+  when the material really changed.
+- Temporal super resolution: per-object motion vectors; depth-checked
+  history texels (no smearing past silhouettes, smooth disocclusions); a
+  rejection measure that no longer discarded the history of flat surfaces; a
+  reconstruction filter sized in screen pixels, so still views converge to
+  full sharpness; a light sharpen after the resolve.
+- Auto's Low tier renders down to 40% with temporal reconstruction; the
+  filmic curve is a rational fit (1 ms less per frame on an Intel HD 530).
+
+### Changed — temporal super resolution (ADR 0039)
+
+- Anti-aliasing and upscaling are one temporal pass, as Unreal's TSR:
+  jittered primary rays, a screen-resolution history reprojected through
+  depth, colour clipping, Catmull-Rom history. Every edge, shadow outline and
+  procedural line is smooth, still and moving, at any render scale; the
+  per-edge supersampling pass is skipped. Intel HD 530, 1170x800, Auto:
+  17.6 ms GPU while moving.
+
+### Changed — default look (ADR 0037)
+
+- Filmic tone curve in ACEScg primaries (Unreal 5's Filmic defaults) replaces
+  the ACES fit and its saturation boost.
+- Sky multiple-scattering lift 1.35 → 2.6: a 40° sun now gives a ~20% sky
+  share of the light on the ground, so shadows get a brighter, bluer fill.
+- Exponential height fog is on by default (density 0.0045) and takes the sky's
+  horizon colour, so the ground melts into the sky.
+- Upscaled frames use a sharpened bicubic (Keys, a = -0.75 by default) clamped
+  to its taps, at no extra cost.
+
+### Fixed
+
+- Stair-stepped shadow outlines at reduced render resolution: the minimum
+  penumbra is 2.5 render pixels (ADR 0038).
+
 ### Added
+
+- `Pattern::Grid` / `CG_PATTERN_GRID`: an analytically filtered, world-aligned
+  level-design grid.
+
+### Fixed — stair-stepped shadow and reflection edges (ADR 0034)
+
+- Sun shadows are filtered to the pixel footprint: where the penumbra is
+  narrower than about one and a half pixels (near contact; the sun is a
+  quarter of a degree wide), the light's disc is widened as seen from that
+  point (`FilteredSunAngle`), so shadow outlines blend instead of stepping at
+  every tier and render resolution. Wider penumbrae are unchanged.
+- Edges seen in mirrors and glass are anti-aliased like silhouettes. The
+  shading pass also lists a pixel when its neighbour's reflection shows a
+  different object or a brightness step of about 50% or more (a reflected
+  shadow, crease or pattern), and the edge pass traces the reflection (or
+  glass refraction) for each sub-sample instead of blending the neighbours'
+  centres. Pixels with only a reflected edge use two traced sub-samples plus
+  their own centre; silhouettes keep the tier's 4, 8 or 16 samples.
+- Cost on an Intel HD 530, 1170x800, 60 fps budget: Auto (Low) 58 fps, worst
+  frame 19 ms (edge pass 1.9 → 3.6 ms).
+
+### Added — automatic scalability (ADR 0036)
+
+- `photon::Scalability` (`scalability.h`, now built and tested): five quality
+  tiers that set the renderer's `QualitySettings`, glossy resolution and
+  render-resolution range (Epic and Cinematic supersample on fast GPUs). It
+  replaces `DynamicResolution` in the plugin.
+- `CG_QUALITY_AUTO` (appended): the renderer picks the tier for the GPU against
+  the frame budget and remembers it per adapter in
+  `%LOCALAPPDATA%\Cyber Labs\Photon\scalability.txt`.
+  `cg_frame_info::quality_tier` (appended) reports the tier in use.
+- Light-probe updates take at most about a fifth of the frame budget
+  (`FrameDesc::probeShare`) instead of causing hitches when the light changes.
+- Fixed tiers now apply their full settings (previously the plugin left the
+  renderer at defaults), and resolution still follows the budget down to 50%.
+- HD 530, 1170×800, 60 fps budget: Auto holds 61.8 fps moving with an 18 ms
+  worst frame. Fixed Cinematic runs at 37 fps with a 30 ms worst frame (was 65 ms).
+- New test `photon_scalability`. The plugin test covers `CG_QUALITY_AUTO`.
+
+### Fixed — reduced render resolution drew a corner inset
+
+- Present and bloom sampled the HDR and bloom textures (allocated for the
+  largest render size) with coordinates normalized to the frame's size, so any
+  screen percentage below 100% showed the image shrunk into the top-left
+  corner. They now sample the frame's part of each texture, clamped at its
+  edges.
+
+### Changed — deterministic per-frame renderer (ADR 0034)
+
+- Every frame is a complete image: nothing accumulates over frames, so a
+  moving camera sees exactly what a still one does.
+- Diffuse global illumination comes from a world-space irradiance probe volume
+  (`probes`, `probe_trace`, `probe_blend`) that updates only while the light
+  changes. It replaces per-pixel path tracing, the radiance cache and the
+  denoiser.
+- Analytic soft sun visibility and contact occlusion (`lightvis`) replace
+  ray-traced shadows and the penumbra filter.
+- Glossy reflections: one ray per lobe at reduced resolution, then an
+  edge-aware blur (`glossy_filter`). Shading has its own pass (`shade`).
+- Edge anti-aliasing traces 4/8/16 sub-pixel geometry rays per edge pixel
+  (`edge`). TAA and TSR are removed (`taa`, `filter`, `trace`, `shadow`,
+  `cache`, `cache_update` shaders deleted).
+- `QualitySettings` added. `LiveRenderer::Settled()` now means the probes are
+  frozen and exposure has adapted (2 s, at least 16 frames).
+- Cinematic, 1170×800, HD 530, full resolution: 68 ms (was 170 ms). With a
+  60 fps budget: 19.6 ms GPU, 48 fps moving.
+
+### Changed — real-time frame model (ADR 0033)
+
+- Every frame is a finished image. The lighting history is bounded to half a
+  second of frames (8–32, was up to 1024), smooth reflections keep the same
+  memory whether the camera moves or not, and the radiance cache keeps 256
+  samples (was 1024). A still view settles within half a second instead of
+  refining for seconds; `LiveRenderer::Settled()` (64 frames) replaces the
+  96-frame convergence threshold.
+- The temporal upscaler keeps its anti-aliasing history while the camera moves
+  (splat-weight cap 48 → 20 with speed, was 48 → 4; clip gamma never below
+  1.5): edges stay smooth in motion.
+- Contrast-adaptive sharpening strengthens with the upscale ratio (up to 1.8×
+  at 50% screen percentage).
+
+### Added — dynamic resolution and pipelined read-back (ADR 0033)
+
+- `photon::DynamicResolution` (`dynamic_resolution.h`): holds a GPU frame-time
+  budget by steering screen percentage (down to 50%) and lighting resolution
+  every frame from a cost model fitted to GPU timestamps, in the manner of
+  Unreal's `r.DynamicRes`. The preset's features never change.
+- `FrameDesc::screenScale`: the screen percentage per frame, free to change.
+  Render-resolution buffers are allocated for 100%; `SetScreenScale` no longer
+  reallocates or waits for the GPU.
+- `cg_render_settings::frame_budget_ms` (appended) turns dynamic resolution on
+  in the plugin.
+- `capture_frame` (appended entry, `CG_CAPABILITY_FRAME_CAPTURE`) reads either
+  of the last two submitted frames, so hosts keep two frames in flight.
+- Cinematic, 1170×800, HD 530, 60 fps budget: 20.6 ms GPU, 45.6 fps while
+  moving (was 170 ms, 5.5 fps).
+
+### Added — frame status and per-stage timings (ADR 0032)
+
+- `query_frame_status` (appended entry, `CG_CAPABILITY_FRAME_STATUS`): frames
+  submitted, frames finished, and whether `capture_screenshot` would return
+  without waiting. Never blocks.
+- `cg_frame_info` reports GPU time by stage (visibility, lighting, denoise,
+  post) to callers that pass the full struct; the shorter struct is still
+  accepted.
+
+### Changed — faster path tracing at the same quality (ADR 0032)
+
+- À-trous denoise passes load a 10×10 shared tile per lattice whatever the
+  step; the wide pass skips groups without young pixels. The history fix tiles
+  its 3×3 firefly check. Denoise at Cinematic, 1170×800, HD 530: 72–80 → 34 ms.
+- The first surface's glossy reflection runs in its own pass (`glossy.hlsl`)
+  ahead of the lighting pass. Lighting: 120 → 97 ms.
+- The lighting kernel runs in 16×4 thread groups: 97 → 86 ms.
+- A Cinematic frame: 243 → 148–151 ms. The image is unchanged.
+
+### Added
+
+- Phase 35: the hybrid path tracer is the `cyber_photon` module (namespace
+  `cyber::photon`), moved out of the `21_photon_live` sample, which now links it.
+  A new headless plugin product, `cyber_photon_renderer`, exposes it through the
+  C ABI. Appended, capability-gated table entries: `create_shape_mesh`,
+  `create_pbr_material`, `update_pbr_material`, `set_environment`,
+  `set_render_settings` and `get_frame_info`, with new capability bits
+  (`ANALYTIC_SHAPES`, `PBR_MATERIALS`, `ENVIRONMENT`, `HEADLESS`, `PROGRESSIVE`)
+  and `CG_PIXEL_FORMAT_BGRA8_SRGB`. Version-1 entries are unchanged (ADR 0031,
+  [plugin ABI](docs/plugin-abi.md)). New test: `photon_renderer_plugin`.
+- `LiveRenderer::Create` takes a pipeline cache path; the plugin and the sample
+  keep compiled pipelines in `%LOCALAPPDATA%\Cyber Labs\Photon\pipelines.bin`.
+  Device creation drops from about 16 s to 0.13 s once the cache is warm.
 
 - Phase 34 complete (Windows): every sample and golden-image test passes on D3D12 and
   Vulkan with the same renderer code. The Vulkan backend compiles HLSL source to SPIR-V
@@ -713,6 +928,12 @@ semantic versioning once a public API exists.
 
 ### Fixed
 
+- D3D12 pipeline caches copy their seed data. `ID3D12PipelineLibrary` keeps a
+  reference to the blob it is created from, so a seed freed by the caller left
+  the library reading freed memory (crash 0xC0000409 on a warm start). Covered
+  by a new case in `rhi_d3d12_pipelines`.
+- Photon auto exposure skips metering on the first two frames, which hold no
+  history yet. New views no longer fade in from white.
 - D3D12 swapchains created with an sRGB format failed (flip-model swapchains take no
   sRGB buffer format); the buffers now use the linear twin and the back-buffer views
   keep the sRGB format.

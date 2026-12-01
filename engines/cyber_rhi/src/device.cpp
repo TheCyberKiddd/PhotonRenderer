@@ -84,7 +84,8 @@ namespace
 [[nodiscard]] bool SwapChainInterfaceIsComplete(const SwapChainInterface& interface) noexcept
 {
     return interface.acquireNextImage != nullptr && interface.present != nullptr &&
-           interface.resize != nullptr && interface.info != nullptr;
+           interface.resize != nullptr && interface.info != nullptr &&
+           interface.waitForNextFrame != nullptr && interface.setMaximumFrameLatency != nullptr;
 }
 
 }  // namespace

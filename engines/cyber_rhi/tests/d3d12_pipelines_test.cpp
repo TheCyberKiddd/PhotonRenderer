@@ -477,6 +477,30 @@ CG_TEST(d3d12_pipelines_cache_round_trip)
             }
             CG_EXPECT_TRUE(device.DestroyPipelineCache(restored.Value()).IsOk());
         }
+
+        // Seed spans are borrowed only for the call: the cache must stay usable
+        // after the caller's bytes are gone. (ID3D12PipelineLibrary references
+        // its blob, so the backend keeps its own copy.)
+        PipelineCacheHandle detachedHandle{};
+        {
+            auto copy = device.PipelineCacheBytes(cache.Value(), heap);
+            CG_REQUIRE(static_cast<bool>(copy));
+            PipelineCacheDesc borrowed{};
+            borrowed.initialData = Span<const Byte>(copy.Value().Data(), copy.Value().Size());
+            auto created = device.CreatePipelineCache(borrowed);
+            CG_REQUIRE(static_cast<bool>(created));
+            detachedHandle = created.Value();
+            std::memset(copy.Value().Data(), 0xCD, copy.Value().Size());
+        }  // the caller's bytes are freed here
+        GraphicsPipelineDesc afterFree = MakeGraphicsDesc(fixture);
+        afterFree.cache = detachedHandle;
+        auto rebuilt = device.CreateGraphicsPipeline(afterFree);
+        CG_EXPECT_TRUE(static_cast<bool>(rebuilt));
+        if (rebuilt)
+        {
+            CG_EXPECT_TRUE(device.DestroyGraphicsPipeline(rebuilt.Value()).IsOk());
+        }
+        CG_EXPECT_TRUE(device.DestroyPipelineCache(detachedHandle).IsOk());
     }
 
     // Bytes that mean nothing to this device are ignored, not an error.

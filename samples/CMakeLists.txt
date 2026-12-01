@@ -15,6 +15,8 @@ add_subdirectory(14_global_illumination)
 add_subdirectory(15_gallery)
 add_subdirectory(18_texture_streaming)
 add_subdirectory(19_virtual_texture)
+add_subdirectory(20_still_life)
+add_subdirectory(21_photon_live)
 
 # The RHI samples run the same code on D3D12 and Vulkan (`--backend=`), so they
 # build whenever either backend is in the build.

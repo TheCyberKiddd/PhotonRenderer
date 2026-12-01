@@ -936,6 +936,11 @@ void ReleaseResources(D3D12Device& device) noexcept
             slot.library->Release();
             slot.library = nullptr;
         }
+        if (slot.seed != nullptr)
+        {
+            device.allocator->Deallocate(slot.seed);
+            slot.seed = nullptr;
+        }
         slot.alive = false;
     }
     for (u32 index = 0; index < device.pipelineLayouts.Size(); ++index)

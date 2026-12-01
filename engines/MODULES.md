@@ -29,11 +29,12 @@ deliberate, so the architecture is visible from the start.
 | [`cyber_shaders`](cyber_shaders/) | 2 | 21 | graphics | active | cyber_core<br>cyber_memory<br>cyber_platform<br>cyber_jobs | 16, 17 |
 | [`cyber_assets`](cyber_assets/) | 2 | 22 | graphics | active | cyber_core<br>cyber_math<br>cyber_memory<br>cyber_platform | 9, 24, 33 |
 | [`cyber_scene`](cyber_scene/) | 2 | 23 | graphics | active | cyber_core<br>cyber_math<br>cyber_memory<br>cyber_jobs | 22, 23 |
-| [`cyber_renderer`](cyber_renderer/) | 3 | 30 | graphics | active | cyber_core<br>cyber_memory<br>cyber_jobs<br>cyber_platform<br>cyber_perf<br>cyber_rhi<br>cyber_shaders | 17, 18, 19, 20, 21, 22, 23, 26, 27, 28, 29, 30, 31, 32, 33, 37 |
+| [`cyber_renderer`](cyber_renderer/) | 3 | 30 | graphics | active | cyber_core<br>cyber_math<br>cyber_memory<br>cyber_jobs<br>cyber_platform<br>cyber_perf<br>cyber_rhi<br>cyber_shaders | 17, 18, 19, 20, 21, 22, 23, 26, 27, 28, 29, 30, 31, 32, 33, 37 |
 | [`cyber_ui`](cyber_ui/) | 3 | 31 | graphics | planned | cyber_core<br>cyber_math<br>cyber_memory<br>cyber_perf<br>cybergraphics_api | 38 |
 | [`cyber_capture`](cyber_capture/) | 3 | 32 | service | planned | cyber_core<br>cyber_memory<br>cyber_platform<br>cyber_rhi | 39 |
+| [`cyber_photon`](cyber_photon/) | 3 | 33 | graphics | active | cyber_core<br>cyber_memory<br>cyber_platform<br>cyber_rhi | 35 |
 | [`cyber_graphics`](cyber_graphics/) | 4 | 40 | product | planned | cyber_core<br>cyber_math<br>cyber_memory<br>cyber_platform<br>cyber_jobs<br>cyber_perf<br>cyber_stability<br>cyber_rhi<br>cyber_shaders<br>cyber_assets<br>cyber_scene<br>cyber_renderer<br>cybergraphics_api | 14, 15, 25 |
-| [`cyber_software_renderer`](cyber_software_renderer/) | 4 | 41 | product | active | cyber_core<br>cyber_math<br>cyber_memory<br>cyber_platform<br>cyber_jobs | 6, 7, 8, 9, 25 |
+| [`cyber_software_renderer`](cyber_software_renderer/) | 4 | 41 | product | active | cyber_core<br>cyber_math<br>cyber_memory<br>cyber_platform<br>cyber_jobs<br>cyber_renderer | 6, 7, 8, 9, 25, 27 |
 | [`cyber_plugin_host`](cyber_plugin_host/) | 4 | 42 | service | active | cyber_core<br>cyber_platform<br>cybergraphics_api | 25 |
 
 ## Contracts

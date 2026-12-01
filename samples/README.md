@@ -23,6 +23,7 @@ the relevant phase exists. A sample that is not tested will break.
 | `17_gpu_driven/` | A million-instance voxel landscape frustum-culled and LOD-selected on the GPU and drawn with one indirect-count draw call. | 32 |
 | `18_texture_streaming/` | 400 BC1 textures, 16.7 times the video-memory budget, streamed down a corridor flythrough with hitch, budget, and residency-view measurements. | 33 |
 | `19_virtual_texture/` | Experimental software-rendered terrain with virtual page feedback, a bounded physical cache, and visible mip-residency output. | 33 |
+| `21_photon_live/` | Interactive real-time path-traced courtyard with Unreal-style camera controls on D3D12: full-resolution visibility and filtered procedural detail, dynamic-resolution path-traced lighting (reflections, refraction, soft shadows, GI), denoising, temporal anti-aliasing, and a performance engine that detects the hardware, calibrates and picks the quality preset. | — |
 | `host_app/` | Stub Cyber Engine host that loads renderer plugins. | 25 |
 
 Each sample has a README with the exact command to build and run it, and the

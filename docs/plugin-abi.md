@@ -85,6 +85,41 @@ device-creation failure. Partial device state is destroyed before fallback;
 both preferred and fallback results remain available in
 `RendererLoadDiagnostics`.
 
+## Path tracer entries (appended)
+
+Eight entries follow `capture_screenshot` in the function table. A host may call
+them only when the returned table size covers them and the plugin advertises
+the matching capability bits:
+
+| Entry | Capability | Purpose |
+|---|---|---|
+| `create_shape_mesh` | `CG_CAPABILITY_ANALYTIC_SHAPES` | A mesh handle for an analytic sphere, box, plane, or cylinder (`cg_shape_desc`). Instances transform it like any mesh. |
+| `create_pbr_material` | `CG_CAPABILITY_PBR_MATERIALS` | A metallic-roughness material with transmission, IOR, specular, emission, and a procedural pattern (`cg_pbr_material_desc`). |
+| `update_pbr_material` | `CG_CAPABILITY_PBR_MATERIALS` | Replaces a material's parameters in place; instances using it pick up the change. |
+| `set_environment` | `CG_CAPABILITY_ENVIRONMENT` | Sun direction (unit vector towards the sun, renderer space), irradiance, and angular radius for the physical sky (`cg_environment_desc`). |
+| `set_render_settings` | `CG_CAPABILITY_PROGRESSIVE` | Quality tier, bounce limit, exposure bias, and animation time (`cg_render_settings`). `quality` is `CG_QUALITY_LOW`..`CG_QUALITY_CINEMATIC` (a fixed tier) or the appended `CG_QUALITY_AUTO`: the renderer picks the tier for the GPU and remembers it per adapter (ADR 0036); renderers without it reject `CG_QUALITY_AUTO`. Appended fields: `navigation_lighting_scale` (glossy fraction while the camera moves, without a budget) and `frame_budget_ms`, the GPU frame-time budget: the renderer steers its render resolution every frame to hold it (a fixed tier down to 50%, never changing its features) and keeps light-probe updates to about a fifth of it; 0 renders at the tier's full resolution. |
+| `get_frame_info` | `CG_CAPABILITY_PROGRESSIVE` | Frames submitted, frames accumulated on an unchanged view and scene, convergence, internal resolution, and GPU time (`cg_frame_info`). Hosts that pass the full struct also get GPU time by stage: visibility, lighting, denoise, and post; a host built against the shorter struct is still accepted. Hosts that pass the struct with the appended `quality_tier` also get the tier the frame was rendered at (what `CG_QUALITY_AUTO` chose, ADR 0036). |
+| `query_frame_status` | `CG_CAPABILITY_FRAME_STATUS` | Never blocks: frames submitted, frames the GPU has finished, and whether `capture_screenshot` would return without waiting (`cg_frame_status`). |
+| `capture_frame` | `CG_CAPABILITY_FRAME_CAPTURE` | Reads back frame `frame_index` (0 = the first the device submitted), waiting for it if needed. Only the last two submitted frames are resident; older ones, and frames dropped by a resize or quality change, return `CG_ERROR_INVALID_STATE`. Lets a host keep two frames in flight: submit n + 1, then read n. |
+
+Shape dimensions are fixed: a sphere of radius 1, the box [-1, 1]^3, a plane
+at local y = 0 with normal +Y (infinite, visible from above only), and a capped
+cylinder of radius 1 around local Y with y in [-1, 1]. Scale through the
+instance transform.
+
+`CG_CAPABILITY_HEADLESS` means the device renders without a native window: the
+host passes a null `native_window`, and `capture_screenshot` copies the most
+recently submitted frame, waiting only for that frame. `CG_PIXEL_FORMAT_BGRA8_SRGB`
+matches the 0xAARRGGBB words of a little-endian host; alpha is always opaque.
+With `capture_frame`, submitting and reading back pipeline: a host reads frame
+N while the GPU renders frame N + 1.
+
+The Photon plugin renders in real time (ADR 0033): every frame is a finished
+image, temporal histories are bounded to about half a second, and a moving view
+looks like a still one. It reports `converged` once a still view has settled
+(64 frames), when more frames would not change the image; a host may stop
+submitting until something changes.
+
 ## Current implementation boundary
 
 The implementation includes the public contract and C11 consumer test,
@@ -93,6 +128,16 @@ negotiation, and startup selection with fallback after plugin loading,
 negotiation, or device creation. The D3D12 plugin presents through the borrowed
 native window, submits scene geometry through the RHI, and supports resizing.
 It does not advertise lighting, debug-line, or screenshot capabilities.
+
+The Photon path tracer plugin (`cyber_photon_renderer`, built from
+`plugins/photon_renderer_plugin.cpp` on the `cyber_photon` module) is headless
+only: it rejects a native window with `CG_ERROR_UNSUPPORTED` and advertises
+scene rendering, analytic shapes, PBR materials, environment, headless
+read-back, and progressive refinement. It renders analytic shapes only and
+rejects triangle meshes with `CG_ERROR_UNSUPPORTED`. Quality presets mirror the
+Photon Live scalability table. GPU pipelines are cached in
+`%LOCALAPPDATA%\Cyber Labs\Photon\pipelines.bin`, so only the first device
+creation on a machine compiles them.
 
 Runtime tests cover legacy function-table negotiation, the original software
 device-descriptor prefix, software rendering and screenshots, preferred-plugin

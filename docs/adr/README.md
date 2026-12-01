@@ -34,6 +34,16 @@ to it, and the consequences. Use one when a future reader would otherwise ask
 | [0023](0023-render-graph-lifetimes-and-aliasing.md) | Render graph pass liveness and transient aliasing | proposed (owner review pending) |
 | [0024](0024-render-thread-frame-pipeline.md) | Render-thread ownership and bounded frame handoff | proposed (owner review pending) |
 | [0027](0027-environment-map-ownership.md) | Environment-map ownership and borrowed lighting views | proposed (owner review pending) |
+| [0032](0032-frame-status-and-path-tracer-pass-layout.md) | Non-blocking frame status, per-stage timings, and a lighter path-tracing frame | accepted |
+| [0033](0033-real-time-frame-model-and-dynamic-resolution.md) | Real-time frame model, dynamic resolution, and pipelined read-back | accepted |
+| [0034](0034-deterministic-per-frame-renderer.md) | Deterministic per-frame renderer | accepted |
+| [0036](0036-automatic-scalability.md) | Automatic scalability | accepted |
+| [0037](0037-filmic-default-look.md) | Filmic default look: tone curve, sky calibration, height fog, sharpening, grid | accepted |
+| [0038](0038-shadow-outline-filter-width.md) | Shadow outlines filtered to two and a half render pixels | accepted |
+| [0039](0039-temporal-super-resolution.md) | Temporal super resolution replaces per-edge supersampling | accepted |
+| [0040](0040-sharpness-and-exposure-under-upscaling.md) | Sharp detail under temporal upscaling, and a brighter default exposure | accepted |
+| [0041](0041-exact-box-shadows-and-silhouette-history.md) | Exact box shadow outlines, and history that holds at silhouettes | accepted |
+| [0042](0042-selection-outline-and-debug-lines.md) | Selection outlines and depth-tested debug lines | proposed |
 
 Add new records as `NNNN-title.md`, starting at `0001`. Never delete an ADR;
 supersede it with a new one and update the old record's status.

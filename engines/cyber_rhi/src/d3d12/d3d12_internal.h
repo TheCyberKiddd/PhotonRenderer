@@ -270,6 +270,9 @@ struct D3D12PipelineSlot
 struct D3D12PipelineCacheSlot
 {
     ID3D12PipelineLibrary* library = nullptr;
+    // ID3D12PipelineLibrary references its seed blob instead of copying it, so
+    // the backend owns a copy that lives as long as the library.
+    void* seed = nullptr;
     bool alive = false;
     u32 generation = 0;
 };
@@ -350,14 +353,41 @@ struct D3D12SwapChainSlot
     PresentMode presentMode = PresentMode::Fifo;
     // Presented before the surface can be presented without tearing.
     bool allowsTearing = false;
+    // The DXGI_SWAP_CHAIN_FLAG set the surface was created with; ResizeBuffers
+    // must be given the same set.
+    UINT flags = 0;
     TextureHandle textures[kMaxSwapChainImages]{};
     TextureViewHandle views[kMaxSwapChainImages]{};
+    // Table entries and render-target descriptors the images use, kept across
+    // resizes so a window resized many times never grows the texture and view
+    // tables or exhausts the attachment heap. Descriptor 0 is the heap's
+    // scratch entry, so 0 means "none yet"; descriptors stay with the slot
+    // when it is reused by a later swapchain.
+    u32 textureSlots[kMaxSwapChainImages]{};
+    u32 viewSlots[kMaxSwapChainImages]{};
+    bool hasImageSlots[kMaxSwapChainImages]{};
+    u32 rtvDescriptors[kMaxSwapChainImages]{};
+    // Frame latency (0: none) and its waitable object, signalled by DXGI each
+    // time the queue can take another frame. `waitHeld` is set when a wait
+    // returned and cleared by the next present, so a second wait before
+    // presenting does not wait for a frame that was never presented.
+    u32 maxFrameLatency = 0;
+    HANDLE latencyWaitable = nullptr;
+    bool waitHeld = false;
+    bool occluded = false;
     bool acquired = false;
     u32 currentImage = 0;
     u64 presents = 0;
     bool alive = false;
     u32 generation = 0;
-};  // What a device owns. Two devices of this backend share nothing: every pointer
+};
+
+// Most swapchains one device may hold. The slot table is reserved for this many
+// at the first creation and never grows past it, so the slot pointer a
+// swapchain's interface keeps stays valid for its whole life.
+inline constexpr u32 kMaxSwapChainsPerDevice = 16;
+
+// What a device owns. Two devices of this backend share nothing: every pointer
 // below hangs off `device`, and the one mutex guards the slot tables.
 struct D3D12Device
 {

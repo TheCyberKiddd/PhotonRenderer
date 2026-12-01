@@ -65,6 +65,10 @@ struct SwapChainData
     vk::Semaphore imageAvailable = 0;
     vk::Semaphore renderFinished = 0;
     SwapChainHandle handle{};
+    // The frame latency asked for at creation (0: none). The FIFO acquire
+    // already blocks for an image, so the wait has nothing more to wait for.
+    u32 maxFrameLatency = 0;
+    u64 presents = 0;
 };
 
 namespace
@@ -3149,6 +3153,7 @@ Status<Error> ChainPresent(void* internal) noexcept
     {
         return Status<Error>::Err(presented.Error());
     }
+    ++data.presents;
     if (presented.Value() == VulkanPresentResult::NeedsRecreate)
     {
         // The next acquire rebuilds; nothing to do now.
@@ -3189,7 +3194,41 @@ SwapChainInfo ChainInfo(const void* internal) noexcept
     info.currentImage = data.currentImage;
     info.presentMode = data.presentMode;
     info.acquired = data.acquired;
+    info.maxFrameLatency = data.maxFrameLatency;
+    info.presentCount = data.presents;
     return info;
+}
+
+// The Vulkan swapchain presents FIFO and its acquire blocks until an image is
+// free, which bounds the queue the way a frame-latency wait does on D3D12; the
+// wait itself has nothing further to wait for.
+Status<Error> ChainWaitForNextFrame(void* internal, u64 timeoutNanoseconds) noexcept
+{
+    (void)timeoutNanoseconds;
+    const SwapChainData& data = Chain(internal);
+    if (data.maxFrameLatency == 0)
+    {
+        return Err(ErrorCode::Unsupported,
+                   "vulkan backend: the swapchain was created without a frame latency");
+    }
+    return Status<Error>::Ok();
+}
+
+Status<Error> ChainSetMaximumFrameLatency(void* internal, u32 frames) noexcept
+{
+    SwapChainData& data = Chain(internal);
+    if (data.maxFrameLatency == 0)
+    {
+        return Err(ErrorCode::Unsupported,
+                   "vulkan backend: the swapchain was created without a frame latency");
+    }
+    if (frames == 0 || frames > kMaxFrameLatency)
+    {
+        return Err(ErrorCode::OutOfRange,
+                   "vulkan backend: a frame latency is 1 to kMaxFrameLatency");
+    }
+    data.maxFrameLatency = frames;
+    return Status<Error>::Ok();
 }
 
 [[nodiscard]] const SwapChainInterface* ChainInterface() noexcept
@@ -3201,6 +3240,8 @@ SwapChainInfo ChainInfo(const void* internal) noexcept
         value.present = &ChainPresent;
         value.resize = &ChainResize;
         value.info = &ChainInfo;
+        value.waitForNextFrame = &ChainWaitForNextFrame;
+        value.setMaximumFrameLatency = &ChainSetMaximumFrameLatency;
         return value;
     }();
     return &table;
@@ -3229,6 +3270,7 @@ Status<Error> VkCreateSwapChain(void* internal, const SwapChainDesc& desc, SwapC
     auto* data = new (storage) SwapChainData();
     data->device = &device;
     data->presentMode = desc.presentMode;
+    data->maxFrameLatency = desc.maxFrameLatency;
 
     const auto fail = [&](Status<Error> error) noexcept
     {

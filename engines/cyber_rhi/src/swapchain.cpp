@@ -55,6 +55,11 @@ Status<Error> ValidateSwapChainDesc(const SwapChainDesc& desc) noexcept
         return Fail(ErrorCode::InvalidArgument,
                     "a swapchain format cannot be a color render target");
     }
+    if (desc.maxFrameLatency > kMaxFrameLatency)
+    {
+        return Fail(ErrorCode::InvalidArgument,
+                    "a swapchain frame latency exceeds kMaxFrameLatency");
+    }
     return Status<Error>::Ok();
 }
 
@@ -135,6 +140,28 @@ Status<Error> SwapChain::Resize(u32 width, u32 height) noexcept
         return Fail(ErrorCode::InvalidArgument, "swapchain is empty");
     }
     return m_interface->resize(m_internal, width, height);
+}
+
+Status<Error> SwapChain::WaitForNextFrame(u64 timeoutNanoseconds) noexcept
+{
+    if (!IsValid())
+    {
+        return Fail(ErrorCode::InvalidArgument, "swapchain is empty");
+    }
+    return m_interface->waitForNextFrame(m_internal, timeoutNanoseconds);
+}
+
+Status<Error> SwapChain::SetMaximumFrameLatency(u32 frames) noexcept
+{
+    if (!IsValid())
+    {
+        return Fail(ErrorCode::InvalidArgument, "swapchain is empty");
+    }
+    if (frames == 0 || frames > kMaxFrameLatency)
+    {
+        return Fail(ErrorCode::OutOfRange, "a swapchain frame latency is 1 to kMaxFrameLatency");
+    }
+    return m_interface->setMaximumFrameLatency(m_internal, frames);
 }
 
 void SwapChain::Release() noexcept

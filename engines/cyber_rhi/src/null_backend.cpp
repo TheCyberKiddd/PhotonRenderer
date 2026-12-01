@@ -255,6 +255,9 @@ struct NullSwapChain
     TextureViewHandle views[kMaxSwapChainImages];
     u32 currentImage = 0;
     bool acquired = false;
+    // Presents accepted; a null present is shown at once, so a frame-latency
+    // wait never blocks.
+    u64 presents = 0;
 };
 
 struct NullDevice
@@ -5157,6 +5160,50 @@ Status<Error> NullPresentImage(void* internal) noexcept
 
     swapchain.acquired = false;
     swapchain.currentImage = (swapchain.currentImage + 1) % swapchain.desc.imageCount;
+    ++swapchain.presents;
+    return Status<Error>::Ok();
+}
+
+// The null display shows a present at once, so the queue is never full: a
+// swapchain with a frame latency accepts its next frame immediately.
+Status<Error> NullWaitForNextFrame(void* internal, u64 timeoutNanoseconds) noexcept
+{
+    (void)timeoutNanoseconds;
+    if (internal == nullptr)
+    {
+        return StatusError(ErrorCode::InvalidArgument, "null backend: swapchain is null");
+    }
+    auto& swapchain = *static_cast<NullSwapChain*>(internal);
+    NullDevice& device = *swapchain.device;
+    const std::lock_guard<std::mutex> lock(device.mutex);
+    if (swapchain.desc.maxFrameLatency == 0)
+    {
+        return StatusError(ErrorCode::Unsupported,
+                           "null backend: the swapchain was created without a frame latency");
+    }
+    return Status<Error>::Ok();
+}
+
+Status<Error> NullSetMaximumFrameLatency(void* internal, u32 frames) noexcept
+{
+    if (internal == nullptr)
+    {
+        return StatusError(ErrorCode::InvalidArgument, "null backend: swapchain is null");
+    }
+    auto& swapchain = *static_cast<NullSwapChain*>(internal);
+    NullDevice& device = *swapchain.device;
+    const std::lock_guard<std::mutex> lock(device.mutex);
+    if (swapchain.desc.maxFrameLatency == 0)
+    {
+        return StatusError(ErrorCode::Unsupported,
+                           "null backend: the swapchain was created without a frame latency");
+    }
+    if (frames == 0 || frames > kMaxFrameLatency)
+    {
+        return StatusError(ErrorCode::OutOfRange,
+                           "null backend: a frame latency is 1 to kMaxFrameLatency");
+    }
+    swapchain.desc.maxFrameLatency = frames;
     return Status<Error>::Ok();
 }
 
@@ -5202,6 +5249,9 @@ SwapChainInfo NullSwapChainInfo(const void* internal) noexcept
     info.currentImage = swapchain.currentImage;
     info.presentMode = swapchain.desc.presentMode;
     info.acquired = swapchain.acquired;
+    info.maxFrameLatency = swapchain.desc.maxFrameLatency;
+    info.presentCount = swapchain.presents;
+    info.occluded = false;
     return info;
 }
 
@@ -5392,6 +5442,8 @@ void NullDestroyDevice(void* internal) noexcept
         interface.present = &NullPresentImage;
         interface.resize = &NullResizeSwapChain;
         interface.info = &NullSwapChainInfo;
+        interface.waitForNextFrame = &NullWaitForNextFrame;
+        interface.setMaximumFrameLatency = &NullSetMaximumFrameLatency;
         return interface;
     }();
     return &kInterface;

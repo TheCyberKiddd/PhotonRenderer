@@ -6,6 +6,7 @@
 #include <cyber/rhi/pipeline.h>
 
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 
 namespace cyber::rhi::detail
@@ -560,6 +561,21 @@ void WritePipelineName(u64 hash, wchar_t (&out)[kPipelineNameChars]) noexcept
     out[17] = L'\0';
 }
 
+// Folds shader bytecode into a pipeline's cache name. Names built only from
+// object handles stay the same when a shader is edited, so the library kept
+// returning the old entry, the lookup was refused, the new state could not be
+// stored under the taken name, and every launch recompiled the pipeline.
+[[nodiscard]] u64 HashBytecode(u64 seed, const D3D12_SHADER_BYTECODE& code) noexcept
+{
+    u64 hash = seed ^ 0xcbf29ce484222325ULL;
+    const auto* bytes = static_cast<const unsigned char*>(code.pShaderBytecode);
+    for (SIZE_T i = 0; bytes != nullptr && i < code.BytecodeLength; ++i)
+    {
+        hash = (hash ^ bytes[i]) * 0x100000001b3ULL;
+    }
+    return hash ^ static_cast<u64>(code.BytecodeLength);
+}
+
 // Turns a failed pipeline-state creation into an error that says what happened.
 // Out of memory is the device's problem; everything else is a description the
 // API refused, which in practice means the shaders and the pipeline state
@@ -791,8 +807,9 @@ Status<Error> D3D12CreateGraphicsPipeline(void* internal, const GraphicsPipeline
     state.Flags = D3D12_PIPELINE_STATE_FLAG_NONE;
 
     const u64 hash = HashGraphicsPipelineDesc(desc);
+    const u64 cacheKey = HashBytecode(HashBytecode(hash, state.VS), state.PS);
     wchar_t name[kPipelineNameChars]{};
-    WritePipelineName(hash, name);
+    WritePipelineName(cacheKey, name);
 
     ID3D12PipelineState* pipelineState = nullptr;
     const Status<Error> acquired = AcquireState(
@@ -918,8 +935,9 @@ Status<Error> D3D12CreateComputePipeline(void* internal, const ComputePipelineDe
     state.Flags = D3D12_PIPELINE_STATE_FLAG_NONE;
 
     const u64 hash = HashComputePipelineDesc(desc);
+    const u64 cacheKey = HashBytecode(hash, state.CS);
     wchar_t name[kPipelineNameChars]{};
-    WritePipelineName(hash, name);
+    WritePipelineName(cacheKey, name);
 
     ID3D12PipelineState* pipelineState = nullptr;
     const Status<Error> acquired = AcquireState(
@@ -1035,16 +1053,32 @@ Status<Error> D3D12CreatePipelineCache(void* internal, const PipelineCacheDesc& 
     // what it does when a blob comes from another driver or compiler version.
     ComOwner<ID3D12Device1> device1;
     ID3D12PipelineLibrary* library = nullptr;
+    void* seed = nullptr;
     if (SUCCEEDED(device.device->QueryInterface(__uuidof(ID3D12Device1), device1.PutVoid())) &&
         device1.IsValid())
     {
-        const void* blob = desc.initialData.Empty() ? nullptr : desc.initialData.Data();
         const SIZE_T size = static_cast<SIZE_T>(desc.initialData.Size() * sizeof(memory::Byte));
-        HRESULT created = device1->CreatePipelineLibrary(
-            blob, size, __uuidof(ID3D12PipelineLibrary), reinterpret_cast<void**>(&library));
+        if (size > 0)
+        {
+            seed = device.allocator->Allocate(size, alignof(std::max_align_t));
+            if (seed != nullptr)
+            {
+                std::memcpy(seed, desc.initialData.Data(), size);
+            }
+        }
+        HRESULT created =
+            seed != nullptr
+                ? device1->CreatePipelineLibrary(seed, size, __uuidof(ID3D12PipelineLibrary),
+                                                 reinterpret_cast<void**>(&library))
+                : E_INVALIDARG;
         if (FAILED(created) || library == nullptr)
         {
             library = nullptr;
+            if (seed != nullptr)
+            {
+                device.allocator->Deallocate(seed);
+                seed = nullptr;
+            }
             // Seed bytes this device cannot use are not an error: the caller asked
             // for a cache, and a cache that starts empty still does its job.
             created = device1->CreatePipelineLibrary(nullptr, 0, __uuidof(ID3D12PipelineLibrary),
@@ -1070,6 +1104,10 @@ Status<Error> D3D12CreatePipelineCache(void* internal, const PipelineCacheDesc& 
             {
                 library->Release();
             }
+            if (seed != nullptr)
+            {
+                device.allocator->Deallocate(seed);
+            }
             return StatusError(ErrorCode::Internal, "d3d12 backend: cache table growth failed");
         }
         index = static_cast<u32>(device.pipelineCaches.Size() - 1);
@@ -1079,6 +1117,7 @@ Status<Error> D3D12CreatePipelineCache(void* internal, const PipelineCacheDesc& 
     slot.generation = NextGeneration(slot.generation);
     slot.alive = true;
     slot.library = library;
+    slot.seed = seed;
 
     PipelineCacheHandle handle;
     handle.index = index;
@@ -1105,6 +1144,11 @@ Status<Error> D3D12DestroyPipelineCache(void* internal, PipelineCacheHandle hand
     {
         slot->library->Release();
         slot->library = nullptr;
+    }
+    if (slot->seed != nullptr)
+    {
+        device.allocator->Deallocate(slot->seed);
+        slot->seed = nullptr;
     }
     slot->alive = false;
     slot->generation = NextGeneration(slot->generation);

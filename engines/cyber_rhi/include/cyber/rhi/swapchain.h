@@ -15,6 +15,7 @@ using cyber::core::Error;
 using cyber::core::Result;
 using cyber::core::Status;
 using cyber::core::u32;
+using cyber::core::u64;
 using cyber::core::u8;
 
 struct DeviceInterface;
@@ -27,8 +28,11 @@ enum class PresentMode : u8
     // no tearing, and the only mode every API guarantees.
     Fifo = 0,
     // Present into a queue that replaces the pending image. No tearing, and a
-    // newer frame discards an older unshown one. Needs at least three images,
-    // because one is being displayed, one is pending, and one is being drawn.
+    // newer frame discards an older unshown one, so the frame rate is never
+    // quantized to the refresh rate. Needs at least three images, because one
+    // is being displayed, one is pending, and one is being drawn. On D3D12 this
+    // is a flip-model present with sync interval 0, which a composed window
+    // never tears.
     Mailbox,
     // Present immediately. Tearing is possible, latency is the lowest. Requires
     // `Feature::SwapchainTearing`, because a compositor that does not support it
@@ -66,6 +70,10 @@ inline constexpr u32 kMinSwapChainImages = 2;
 // throughput on any backend this project targets.
 inline constexpr u32 kMaxSwapChainImages = 4;
 
+// Most frames a swapchain may let the CPU queue ahead of the display. This is
+// DXGI's own limit for a frame-latency waitable swapchain.
+inline constexpr u32 kMaxFrameLatency = 16;
+
 // Description of a swapchain.
 //
 // The RHI never creates or destroys the surface: `cyber_platform` owns the
@@ -84,6 +92,13 @@ struct SwapChainDesc
     PresentMode presentMode = PresentMode::Fifo;
     // Optional name for logs and debuggers. Borrowed.
     const char* label = nullptr;
+    // Frames the CPU may queue ahead of the display. 0 keeps the backend's
+    // default queue and gives the swapchain no frame-latency wait. From 1 to
+    // `kMaxFrameLatency`, the swapchain is created with a frame-latency
+    // waitable object and `SwapChain::WaitForNextFrame` blocks until it accepts
+    // another frame, so a render loop that waits before sampling its input
+    // shows that input as early as the queue allows. 1 is the lowest latency.
+    u32 maxFrameLatency = 0;
 };
 
 // One image handed out by `SwapChain::AcquireNextImage`.
@@ -117,6 +132,15 @@ struct SwapChainInfo
     PresentMode presentMode = PresentMode::Fifo;
     // True while an image is acquired and not yet presented.
     bool acquired = false;
+    // The frame latency the swapchain was created with or last set to; 0 when
+    // it has no frame-latency wait.
+    u32 maxFrameLatency = 0;
+    // Presents accepted since the swapchain was created.
+    u64 presentCount = 0;
+    // The last present found the surface occluded (a minimised window, a
+    // locked session): it was accepted but nothing was shown. A caller can
+    // slow down until a present is shown again.
+    bool occluded = false;
 };
 
 // Per-swapchain function table. Every entry is required: a null entry is a
@@ -136,6 +160,15 @@ struct SwapChainInterface
     Status<Error> (*resize)(void* internal, u32 width, u32 height) noexcept;
     // Reports size, format, present mode, and acquire state.
     SwapChainInfo (*info)(const void* internal) noexcept;
+    // Blocks until the swapchain accepts another frame within its maximum
+    // frame latency, or until `timeoutNanoseconds` passes, which is
+    // `ErrorCode::Busy`. A wait that returned Ok keeps its frame until the next
+    // present, so waiting again before presenting returns at once.
+    // `ErrorCode::Unsupported` when the swapchain has no frame latency.
+    Status<Error> (*waitForNextFrame)(void* internal, u64 timeoutNanoseconds) noexcept;
+    // Changes the maximum frame latency (1 to `kMaxFrameLatency`) of a
+    // swapchain created with one; `ErrorCode::Unsupported` otherwise.
+    Status<Error> (*setMaximumFrameLatency)(void* internal, u32 frames) noexcept;
 };
 
 // What `createSwapChain` hands back. Both members are required.
@@ -183,8 +216,21 @@ public:
 
     // Recreates every image at a new extent in pixels. The extent must be
     // non-zero and within the device's limits; every handle over the old images
-    // becomes stale.
+    // becomes stale. The caller makes sure the GPU no longer uses the images.
     [[nodiscard]] Status<Error> Resize(u32 width, u32 height) noexcept;
+
+    // Blocks until the swapchain accepts another frame within its maximum
+    // frame latency (`SwapChainDesc::maxFrameLatency`), at most
+    // `timeoutNanoseconds`; a timeout is `ErrorCode::Busy`. Call it before
+    // sampling the input a frame shows and before acquiring its image. The
+    // frame it waited for is kept until the next `Present`, so a second call
+    // before presenting returns at once. `ErrorCode::Unsupported` for a
+    // swapchain without a frame latency.
+    [[nodiscard]] Status<Error>
+    WaitForNextFrame(u64 timeoutNanoseconds = kInfiniteWaitNanoseconds) noexcept;
+
+    // Changes the maximum frame latency of a swapchain created with one.
+    [[nodiscard]] Status<Error> SetMaximumFrameLatency(u32 frames) noexcept;
 
 private:
     friend class Device;
@@ -201,8 +247,8 @@ private:
 
 // Checks the parts of a swapchain description the RHI can check without the
 // backend: a surface with a native window and a non-zero extent, an image count
-// inside the allowed range, a real present mode, and a format that can be a
-// render target.
+// inside the allowed range, a real present mode, a format that can be a render
+// target, and a frame latency within `kMaxFrameLatency`.
 //
 // The checks that need device limits and features — extent against
 // `Limits::maxTexture2D`, `Immediate` against `Feature::SwapchainTearing` — are

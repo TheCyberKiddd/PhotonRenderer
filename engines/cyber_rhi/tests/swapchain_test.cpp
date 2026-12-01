@@ -71,6 +71,65 @@ CG_TEST(rhi_swapchain_description_rules)
     SwapChainDesc mailbox = desc;
     mailbox.presentMode = PresentMode::Mailbox;
     CG_EXPECT_TRUE(ValidateSwapChainDesc(mailbox).IsOk());
+
+    // A frame latency is optional and bounded by DXGI's own limit.
+    SwapChainDesc latency = desc;
+    latency.maxFrameLatency = 1;
+    CG_EXPECT_TRUE(ValidateSwapChainDesc(latency).IsOk());
+    latency.maxFrameLatency = kMaxFrameLatency;
+    CG_EXPECT_TRUE(ValidateSwapChainDesc(latency).IsOk());
+    latency.maxFrameLatency = kMaxFrameLatency + 1;
+    CG_EXPECT_FALSE(ValidateSwapChainDesc(latency));
+}
+
+CG_TEST(rhi_swapchain_frame_latency_wait)
+{
+    Fixture fixture;
+    CG_REQUIRE(fixture.Build());
+
+    // Without a frame latency there is nothing to wait on.
+    FakeSurface surface;
+    auto plain = fixture.device.CreateSwapChain(MakeDesc(surface));
+    CG_REQUIRE(static_cast<bool>(plain));
+    CG_EXPECT_EQ(plain.Value().Info().maxFrameLatency, u32{0});
+    const Status<cyber::core::Error> noWait = plain.Value().WaitForNextFrame(0);
+    CG_EXPECT_FALSE(noWait);
+    if (!noWait)
+    {
+        CG_EXPECT_EQ(noWait.Error().code, ErrorCode::Unsupported);
+    }
+    CG_EXPECT_FALSE(plain.Value().SetMaximumFrameLatency(2));
+
+    // A latency-bounded mailbox swapchain, as a low-latency editor viewport
+    // uses: wait, acquire, present, every frame.
+    SwapChainDesc desc = MakeDesc(surface);
+    desc.presentMode = PresentMode::Mailbox;
+    desc.imageCount = 3;
+    desc.maxFrameLatency = 1;
+    auto created = fixture.device.CreateSwapChain(desc);
+    CG_REQUIRE(static_cast<bool>(created));
+    SwapChain swapchain = std::move(created.Value());
+    CG_EXPECT_EQ(swapchain.Info().maxFrameLatency, u32{1});
+    for (u32 frame = 0; frame < 5; ++frame)
+    {
+        CG_REQUIRE(swapchain.WaitForNextFrame(1000000000ULL).IsOk());
+        auto image = swapchain.AcquireNextImage();
+        CG_REQUIRE(static_cast<bool>(image));
+        CG_REQUIRE(swapchain.Present().IsOk());
+    }
+    CG_EXPECT_EQ(swapchain.Info().presentCount, static_cast<cyber::core::u64>(5));
+    CG_EXPECT_FALSE(swapchain.Info().occluded);
+
+    // The latency can change at run time, within its range.
+    CG_EXPECT_TRUE(swapchain.SetMaximumFrameLatency(2).IsOk());
+    CG_EXPECT_EQ(swapchain.Info().maxFrameLatency, u32{2});
+    CG_EXPECT_FALSE(swapchain.SetMaximumFrameLatency(0));
+    CG_EXPECT_FALSE(swapchain.SetMaximumFrameLatency(kMaxFrameLatency + 1));
+
+    // An empty swapchain refuses both calls.
+    SwapChain empty;
+    CG_EXPECT_FALSE(empty.WaitForNextFrame(0));
+    CG_EXPECT_FALSE(empty.SetMaximumFrameLatency(1));
 }
 
 CG_TEST(rhi_swapchain_acquire_and_present)
