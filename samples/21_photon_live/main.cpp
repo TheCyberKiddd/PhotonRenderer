@@ -1061,12 +1061,11 @@ int main(int argc, char** argv)
                 if (gpuSamples > 0)
                 {
                     const double n = static_cast<double>(gpuSamples);
-                    std::printf(
-                        "  |  GPU: visibility %.2f  lighting %.2f  AA %.2f  bloom %.2f  "
-                        "present %.2f  total %.2f ms  (glossy %ux%u)",
-                        gpuSum.visibility / n, gpuSum.lighting / n, gpuSum.denoise / n,
-                        gpuSum.bloom / n, gpuSum.present / n, gpuSum.total / n,
-                        renderer.RenderWidth(), renderer.RenderHeight());
+                    std::printf("  |  GPU: visibility %.2f  lighting %.2f  AA %.2f  bloom %.2f  "
+                                "present %.2f  total %.2f ms  (glossy %ux%u)",
+                                gpuSum.visibility / n, gpuSum.lighting / n, gpuSum.denoise / n,
+                                gpuSum.bloom / n, gpuSum.present / n, gpuSum.total / n,
+                                renderer.RenderWidth(), renderer.RenderHeight());
                 }
                 std::printf("\n");
                 timingRecord = timingPresent = timingWait = 0.0;
@@ -1166,12 +1165,11 @@ int main(int argc, char** argv)
             overlay.Add(fpsColour, text);
             if (g.valid)
             {
-                std::snprintf(text, sizeof(text),
-                              "GPU %.2f ms   vis %.2f  light %.2f  AA %.2f", g.total,
-                              g.visibility, g.lighting, g.denoise);
+                std::snprintf(text, sizeof(text), "GPU %.2f ms   vis %.2f  light %.2f  AA %.2f",
+                              g.total, g.visibility, g.lighting, g.denoise);
                 overlay.Add(0xE8E8E8u, text);
-                std::snprintf(text, sizeof(text), "              bloom %.2f  present %.2f",
-                              g.bloom, g.present);
+                std::snprintf(text, sizeof(text), "              bloom %.2f  present %.2f", g.bloom,
+                              g.present);
                 overlay.Add(0xE8E8E8u, text);
             }
             {

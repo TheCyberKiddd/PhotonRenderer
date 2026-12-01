@@ -46,8 +46,8 @@ struct QualityPreset
     float maxScale;
     std::uint32_t bounces;
     std::uint32_t denoisePasses;  // legacy name: glossy reflection filter passes
-    float detailBias;   // > 1 filters procedural detail earlier
-    float screenScale;  // screen percentage of the geometry passes (1 = native)
+    float detailBias;             // > 1 filters procedural detail earlier
+    float screenScale;            // screen percentage of the geometry passes (1 = native)
 };
 
 const QualityPreset& Preset(QualityLevel level) noexcept;
