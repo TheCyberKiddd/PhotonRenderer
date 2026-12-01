@@ -90,12 +90,12 @@ void DynamicResolution::OnFrame(const GpuTimings& gpu, double outputPixels) noex
         !(outputPixels > 0.0) || !std::isfinite(gpu.total))
         return;
 
-    // Fit the model. Render-resolution work: visibility (with the upload),
-    // bloom, composite + upscale, present. Lighting-resolution work: path
-    // tracing and the denoiser. The upscale and present really scale with the
-    // output, not the render resolution; folding them into the render term
-    // makes the model underestimate the savings of a lower resolution a
-    // little, which the per-frame refit corrects within a few frames.
+    // Fit the model. The lighting term includes probe updates, glossy
+    // reflections, shading and anti-aliasing. The upscale and present really
+    // scale with the output, not the render resolution; folding them into the
+    // render term makes the model underestimate the savings of a lower
+    // resolution a little, which the per-frame refit corrects within a few
+    // frames.
     const double nativeMs = gpu.visibility + gpu.bloom + gpu.resolve + gpu.present;
     const double lightingMs = gpu.lighting + gpu.denoise;
     const double nativeCost = nativeMs / gpu.nativePixels;

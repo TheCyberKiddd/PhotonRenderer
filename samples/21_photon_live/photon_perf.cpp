@@ -24,8 +24,8 @@ namespace cyber::photon
 namespace
 {
 
-// The scalability table. Lighting scale ranges are fractions of the output
-// resolution per axis; the output itself is always native.
+// The scalability table. Glossy-reflection scales are fractions of the render
+// resolution per axis.
 constexpr QualityPreset kPresets[] = {
     // Lighting ranges are fractions of the render size; the render size is
     // the screen percentage of the swapchain.
@@ -40,8 +40,8 @@ static_assert(sizeof(kPresets) / sizeof(kPresets[0]) ==
 constexpr float kTargets[] = {30.0f, 45.0f, 60.0f, 90.0f, 120.0f, 0.0f};
 
 // Relative cost of a preset's lighting work per lighting pixel (High = 1):
-// each extra bounce adds a traced segment, and the denoiser is about a
-// quarter of it.
+// each extra bounce adds a traced segment, and glossy filtering is about a
+// quarter of the lighting work.
 double LightingWork(const QualityPreset& p) noexcept
 {
     const double trace = (1.0 + 0.55 * (static_cast<double>(p.bounces) - 1.0));
@@ -206,7 +206,7 @@ bool PerfConfig::Save(const std::string& path) const
                  "; Frame-rate target for the automatic choices (0 = chosen from the hardware)\n"
                  "TargetFps=%g\n"
                  "DynamicResolution=%d\n"
-                 "; Above 0: a fixed lighting resolution (fraction of the output), dynamic off\n"
+                 "; Above 0: a fixed glossy-reflection scale, dynamic off\n"
                  "FixedLightingScale=%g\n"
                  "; 50..100 overrides the preset's screen percentage (0 = use the preset)\n"
                  "ScreenPercentage=%g\n"

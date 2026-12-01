@@ -2,7 +2,7 @@
 
 **Status:** active · **Layer:** 3 · **Kind:** graphics
 
-The Photon real-time ray tracer: analytic primitives with metallic-roughness PBR and procedural materials, a physically based sky and sun, analytic soft sun shadows and contact occlusion, traced mirror, glass and glossy reflections, probe-volume diffuse global illumination, temporal super resolution (anti-aliasing and upscaling, ADR 0039), bloom, auto exposure, and ACES tone mapping. Lighting is computed per frame (ADR 0034); anti-aliasing accumulates over jittered frames (ADR 0039).
+The Photon real-time ray tracer: analytic primitives with metallic-roughness PBR and procedural materials, a physically based sky and sun, analytic soft sun shadows and contact occlusion, traced mirror, glass and glossy reflections, probe-volume diffuse global illumination, temporal super resolution (anti-aliasing and upscaling, ADR 0039), bloom, auto exposure, and filmic tone mapping. Lighting is computed per frame (ADR 0034); anti-aliasing accumulates over jittered frames (ADR 0039).
 
 The binding contract for this module lives in [docs/MODULE.md](docs/MODULE.md).
 Read it before adding code or changing a public header.
@@ -42,5 +42,5 @@ the plugin is unavailable.
 
 ## Roadmap
 
-Phase 35: triangle mesh tracing, then shared-texture presentation for hosts with
-a GPU UI.
+Next: triangle-mesh tracing, then shared-texture presentation for hosts with a
+GPU UI.

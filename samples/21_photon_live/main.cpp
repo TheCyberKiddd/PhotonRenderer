@@ -1,11 +1,9 @@
-// 21_photon_live: Photon's live, interactive, path-traced scene.
+// 21_photon_live: Photon's live, interactive, real-time renderer.
 //
-// Everything the renderer has grown so far in one real-time view: physically
-// based materials (GGX metal and dielectric, glass, water), ray-traced
-// reflections and refraction, soft sun shadows, one-bounce-plus global
-// illumination, emissive area lights, a physically based sky, light shafts
-// through haze, depth of field, temporal accumulation with motion vectors, an
-// edge-aware denoiser, bloom, auto exposure and ACES tone mapping.
+// Physically based materials, traced reflections, analytic soft sun
+// visibility, probe-volume global illumination, emissive area lights, a
+// physical sky, haze, temporal super-resolution, bloom, auto exposure and
+// filmic tone mapping.
 //
 // The camera uses Unreal Engine's viewport controls. Hold the right mouse
 // button and use WASD to fly; Alt + left mouse orbits. Press H for the rest.
@@ -85,14 +83,14 @@ void PrintHelp()
         "  F .................. focus the point under the view centre\n"
         "  Arrow keys ......... move\n"
         "\n"
-        "  1 lit  2 albedo  3 normals  4 raw accumulation (no denoiser)\n"
+        "  1 lit  2 albedo  3 normals  4 raw lighting debug view\n"
         "  T / Y .............. sun later / earlier (time of day)\n"
-        "  G .................. light shafts (haze) on/off\n"
-        "  B .................. depth of field on/off (focus follows the view centre)\n"
+        "  G .................. haze on/off\n"
+        "  B .................. depth of field toggle (reserved; no render effect)\n"
         "  P .................. pause / resume animation\n"
         "  F1 ................. statistics overlay on/off\n"
         "  F2 ................. bounces 1 / 2 / 3 / 4 (overrides the preset)\n"
-        "  F3 ................. fixed lighting resolution 100 / 85 / ... / 33%% (stops dynamic)\n"
+        "  F3 ................. fixed glossy resolution 100 / 85 / ... / 33%% (stops dynamic)\n"
         "  F4 ................. quality: Auto / Low / Medium / High / Epic / Cinematic\n"
         "  F5 ................. frame-rate target 30 / 45 / 60 / 90 / 120 / uncapped\n"
         "  F6 ................. dynamic resolution on/off\n"
@@ -212,7 +210,7 @@ bool WriteBmp(const char* path, const unsigned char* bgra, unsigned width, unsig
     return ok;
 }
 
-// Fixed lighting resolutions F3 steps through, as a fraction of the output.
+// Fixed glossy-reflection scales F3 steps through, as a fraction of the output.
 constexpr float kScales[] = {1.0f, 0.85f, 0.75f, 0.67f, 0.6f, 0.5f, 0.4f, 0.33f};
 constexpr int kScaleCount = static_cast<int>(sizeof(kScales) / sizeof(kScales[0]));
 
@@ -660,7 +658,7 @@ int main(int argc, char** argv)
                 }
                 else if (event.key == Key::F3)
                 {
-                    // Step a fixed lighting resolution; the output stays native.
+                    // Step a fixed glossy-reflection scale; the output stays native.
                     const float current = renderer.RenderScale();
                     float next = kScales[0];
                     for (int i = 0; i < kScaleCount; ++i)
@@ -697,13 +695,14 @@ int main(int argc, char** argv)
                 {
                     settings.fog = !settings.fog;
                     resetHistory = true;
-                    std::printf("Light shafts: %s\n", settings.fog ? "on" : "off");
+                    std::printf("Haze: %s\n", settings.fog ? "on" : "off");
                 }
                 else if (!flying && event.key == Key::B)
                 {
                     settings.depthOfField = !settings.depthOfField;
                     resetHistory = true;
-                    std::printf("Depth of field: %s\n", settings.depthOfField ? "on" : "off");
+                    std::printf("Depth of field (reserved, no render effect): %s\n",
+                                settings.depthOfField ? "on" : "off");
                 }
                 else if (!flying && event.key == Key::P)
                 {
@@ -858,7 +857,7 @@ int main(int argc, char** argv)
             cyber::photon::AnimateShowcaseScene(scene, sceneTime);
         }
 
-        // Autofocus for depth of field: whatever sits under the view centre.
+        // Keep the reserved depth-of-field focus distance under the view centre.
         if (settings.depthOfField)
         {
             const cyber::photon::RayHit hit =
@@ -871,7 +870,7 @@ int main(int argc, char** argv)
         const auto swapInfo = swapChain.Info();
         // Minimised, the window reports 0x0 while the swapchain keeps its old
         // size: nothing is visible, so an interactive session pauses instead of
-        // path tracing full tilt for a hidden window. Scripted runs (--frames,
+        // rendering full tilt for a hidden window. Scripted runs (--frames,
         // --capture) keep rendering so they always finish.
         const bool minimised = window.Width() <= 0 || window.Height() <= 0;
         const bool scripted = capturePath != nullptr || frameLimit != 0;
@@ -1063,10 +1062,10 @@ int main(int argc, char** argv)
                 {
                     const double n = static_cast<double>(gpuSamples);
                     std::printf(
-                        "  |  GPU: visibility %.2f  lighting %.2f  denoise %.2f  bloom %.2f  "
-                        "resolve %.2f  present %.2f  total %.2f ms  (lighting %ux%u)",
+                        "  |  GPU: visibility %.2f  lighting %.2f  AA %.2f  bloom %.2f  "
+                        "present %.2f  total %.2f ms  (glossy %ux%u)",
                         gpuSum.visibility / n, gpuSum.lighting / n, gpuSum.denoise / n,
-                        gpuSum.bloom / n, gpuSum.resolve / n, gpuSum.present / n, gpuSum.total / n,
+                        gpuSum.bloom / n, gpuSum.present / n, gpuSum.total / n,
                         renderer.RenderWidth(), renderer.RenderHeight());
                 }
                 std::printf("\n");
@@ -1116,7 +1115,7 @@ int main(int argc, char** argv)
                                   cyber::memory::Span<cyber::memory::Byte>(
                                       reinterpret_cast<cyber::memory::Byte*>(pixels), bytes)) &&
                 WriteBmp(path, pixels, swapInfo.width, swapInfo.height, pitch))
-                std::printf("Saved %s (%u spp)\n", path, renderer.StillFrames());
+                std::printf("Saved %s (%u still frames)\n", path, renderer.StillFrames());
             else
                 std::fprintf(stderr, "Could not save the screenshot.\n");
             std::free(pixels);
@@ -1141,13 +1140,13 @@ int main(int argc, char** argv)
             char title[320];
             std::snprintf(
                 title, sizeof(title),
-                "Photon Renderer - Live  |  %ux%u (lighting %ux%u, %d%%)  |  %.1f ms "
-                "(%.0f fps)  |  %u spp  |  %u bounces  |  %s%s%s  |  speed %.1f m/s  |  "
+                "Photon Renderer - Live  |  %ux%u (glossy %ux%u, %d%%)  |  %.1f ms "
+                "(%.0f fps)  |  %u still frames  |  %u bounces  |  %s%s%s  |  speed %.1f m/s  |  "
                 "H = help",
                 swapInfo.width, swapInfo.height, renderer.RenderWidth(), renderer.RenderHeight(),
                 static_cast<int>(renderer.RenderScale() * 100.0f + 0.5f), ms, 1000.0 / ms,
                 renderer.StillFrames(), settings.maxBounces, viewName, settings.fog ? "  haze" : "",
-                settings.depthOfField ? "  DOF" : "", camera.Speed());
+                settings.depthOfField ? "  DOF reserved" : "", camera.Speed());
             window.SetTitle(title);
 
             // Statistics overlay (F1): frame rate, GPU time per pass, what the
@@ -1168,12 +1167,11 @@ int main(int argc, char** argv)
             if (g.valid)
             {
                 std::snprintf(text, sizeof(text),
-                              "GPU %.2f ms   vis %.2f  light %.2f  denoise %.2f", g.total,
+                              "GPU %.2f ms   vis %.2f  light %.2f  AA %.2f", g.total,
                               g.visibility, g.lighting, g.denoise);
                 overlay.Add(0xE8E8E8u, text);
-                std::snprintf(text, sizeof(text),
-                              "              bloom %.2f  resolve %.2f  present %.2f", g.bloom,
-                              g.resolve, g.present);
+                std::snprintf(text, sizeof(text), "              bloom %.2f  present %.2f",
+                              g.bloom, g.present);
                 overlay.Add(0xE8E8E8u, text);
             }
             {
@@ -1181,7 +1179,7 @@ int main(int argc, char** argv)
                 if (perf.TargetFps() > 0.0f)
                     std::snprintf(target, sizeof(target), "%.0f fps", perf.TargetFps());
                 std::snprintf(
-                    text, sizeof(text), "Quality %s%s   target %s   lighting %ux%u (%d%%)%s",
+                    text, sizeof(text), "Quality %s%s   target %s   glossy %ux%u (%d%%)%s",
                     perf.AutoQuality() ? "Auto: " : "", cyber::photon::QualityName(perf.Level()),
                     target, renderer.RenderWidth(), renderer.RenderHeight(),
                     static_cast<int>(renderer.RenderScale() * 100.0f + 0.5f),
@@ -1189,9 +1187,10 @@ int main(int argc, char** argv)
                                        : (perf.Dynamic() ? "   dynamic" : "   fixed"));
             }
             overlay.Add(0x8FD3FFu, text);
-            std::snprintf(text, sizeof(text), "%u bounces   %u spp   %s%s%s", settings.maxBounces,
-                          renderer.StillFrames(), viewName, settings.fog ? "  haze" : "",
-                          settings.depthOfField ? "  DOF" : "");
+            std::snprintf(text, sizeof(text), "%u bounces   %u still frames   %s%s%s",
+                          settings.maxBounces, renderer.StillFrames(), viewName,
+                          settings.fog ? "  haze" : "",
+                          settings.depthOfField ? "  DOF reserved" : "");
             overlay.Add(0xB8B8B8u, text);
             std::snprintf(text, sizeof(text), "%s  |  %s", hardware.gpuName.c_str(),
                           hardware.cpuName.c_str());
@@ -1231,11 +1230,10 @@ int main(int argc, char** argv)
         if (benchGpuSamples > 0)
         {
             const double n = static_cast<double>(benchGpuSamples);
-            std::printf("BENCH GPU: total %.2f  visibility %.2f  lighting %.2f  denoise %.2f  "
-                        "bloom %.2f  resolve %.2f  present %.2f ms\n",
+            std::printf("BENCH GPU: total %.2f  visibility %.2f  lighting %.2f  AA %.2f  "
+                        "bloom %.2f  present %.2f ms\n",
                         benchGpu.total / n, benchGpu.visibility / n, benchGpu.lighting / n,
-                        benchGpu.denoise / n, benchGpu.bloom / n, benchGpu.resolve / n,
-                        benchGpu.present / n);
+                        benchGpu.denoise / n, benchGpu.bloom / n, benchGpu.present / n);
         }
     }
     // Remember the choices and the calibration for the next launch.

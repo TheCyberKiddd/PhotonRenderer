@@ -2,16 +2,16 @@
 
 // Photon's real-time renderer on the RHI.
 //
-// Every frame is a complete image of its own (ADR 0034): nothing on screen is
-// accumulated over frames, so a moving camera sees exactly what a still one
-// does. Frame graph (all compute except the last pass):
+// Lighting is computed for the current scene each frame (ADR 0034). Diffuse
+// GI persists in world-space probes; temporal history is used for screen-space
+// anti-aliasing and upscaling (ADR 0039). Frame graph (all compute except the
+// last pass):
 //
-//   probes      world space, only while the light changes: a share of the
-//               irradiance probes traces rays and folds them into the probes'
-//               octahedral maps (dynamic diffuse global illumination)
-//   visibility  render resolution: a primary ray through every pixel's
-//               centre, tile culling, procedural materials filtered to the
-//               pixel footprint -> G-buffer
+//   probes      world space, while the scene or lighting changes: a share of
+//               the probes traces rays and folds them into octahedral maps
+//               (dynamic diffuse global illumination)
+//   visibility  render resolution: a primary ray through every pixel (jittered
+//               when TSR is on), tile culling, filtered materials -> G-buffer
 //   light vis   render resolution: the sun's analytic soft visibility and
 //               analytic contact occlusion
 //   reflect     render resolution: traced mirror and glass reflections
@@ -211,9 +211,9 @@ struct GpuTimings
     double probes = 0.0;      // upload and probe updates (part of `lighting`)
     double visibility = 0.0;  // visibility and materials, sun visibility, traced reflections
     double lighting = 0.0;    // probe updates, glossy reflections, shading
-    double denoise = 0.0;     // edge anti-aliasing (the frame has no denoiser)
+    double denoise = 0.0;     // temporal upscaling or edge AA (legacy field name)
     double bloom = 0.0;       // bloom + exposure
-    double resolve = 0.0;     // always 0 (no temporal resolve)
+    double resolve = 0.0;     // legacy separate resolve stage; current TSR is included in `denoise`
     double present = 0.0;
     double total = 0.0;
     // The pixel counts the frame was rendered with, for the cost model.
