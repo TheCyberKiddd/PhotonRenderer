@@ -9,6 +9,21 @@ A built-in performance engine detects the hardware, measures it, picks the
 best quality preset that holds the frame-rate target and then steers the
 lighting resolution every frame to keep it there.
 
+## Image samples
+
+**Cyber Engine viewport:** the courtyard scene running inside the editor.
+
+![Cyber Engine viewport showing the courtyard scene](images/cyber-engine-viewport.png)
+
+**Renderer showcase:** an earlier project render featuring glossy materials,
+reflections and indirect lighting.
+
+![Renderer showcase with reflective spheres](../../docs/reports/images/phase-30-showcase.png)
+
+**Material gallery:** a close look at the project's reflective material range.
+
+![Reflective material gallery](../../docs/reports/images/phase-31-material-gallery.png)
+
 ## What is on screen
 
 - Physically based materials: GGX metal and dielectric (clear-coat look),
