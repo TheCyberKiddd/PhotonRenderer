@@ -1,18 +1,19 @@
 # Photon Renderer
 
-Photon Renderer is an experimental C++20 real-time rendering project. It
-combines a deterministic CPU software renderer, a Direct3D 12 rendering
-interface and backend, scene and asset utilities, and runnable feature samples.
+Photon Renderer is the renderer for Cyber Engine. This C++20 repository
+contains the renderer, rendering backends, tools, samples, and tests.
 
-The product is named **Photon Renderer**. Existing implementation identifiers
-such as CMake targets, modules, and sample executables still use the
-`cyber_*` naming scheme.
+## Visual samples
+
+| Cyber Engine viewport | Renderer showcase | Material gallery |
+|:--:|:--:|:--:|
+| ![Cyber Engine viewport](samples/21_photon_live/images/cyber-engine-viewport.png) | ![Renderer showcase](docs/reports/images/phase-30-showcase.png) | ![Material gallery](docs/reports/images/phase-31-material-gallery.png) |
 
 ## Project status
 
-The 44-phase roadmap is complete through **Phase 33: Texture compression and
-streaming**. **Phase 34: Vulkan backend** is complete on Windows: every sample and golden-image test runs on D3D12 and Vulkan with the same renderer code (`--backend=vulkan`). This is a pre-release
-project, not a production-ready renderer; feature coverage varies by backend.
+See the [roadmap status](docs/ROADMAP_STATUS.md), [roadmap index](docs/ROADMAP.md),
+and [Phase 33 report](docs/reports/phase-33.md) for implementation progress,
+backend coverage, and known limitations.
 
 Current highlights:
 
@@ -22,28 +23,9 @@ Current highlights:
 - A Direct3D 12 backend with GPU compute culling, LOD selection, Hi-Z occlusion,
   and indirect drawing.
 - BC1, BC4, BC5, and BC7 texture codecs, budgeted asynchronous mip streaming,
-  and experimental CPU virtual-texture support.
+  and CPU virtual-texture support.
 - Asset import and cooking, renderer plugins, and samples ranging from basic
   triangles to a million-instance GPU-driven scene.
-
-Important limitations:
-
-- Direct3D 12 is the only implemented GPU backend. Vulkan and Metal are planned,
-  not available.
-- The Phase 29-31 visual-quality features are implemented for the CPU
-  reference-renderer scope; they do not imply matching GPU implementations.
-- Phase 33 compression, streaming, and virtual-texture features currently use
-  CPU-side residency and feedback. The page pool is not bound to D3D12 reserved
-  resources, and hardware sampler-feedback streaming is not implemented.
-- Ray tracing currently means CPU reference tracing and baking. GPU ray-tracing
-  acceleration-structure builds and dispatch are not implemented.
-- Meshlets have a vertex-pipeline fallback; a mesh-shader pipeline is not
-  implemented.
-
-See the [roadmap status](docs/ROADMAP_STATUS.md), [roadmap index](docs/ROADMAP.md),
-and [Phase 33 report](docs/reports/phase-33.md) for scope and evidence. Formal
-packaging, license review, beta support, and release planning remain future
-work (roadmap Phases 43-44).
 
 ## Build and test
 

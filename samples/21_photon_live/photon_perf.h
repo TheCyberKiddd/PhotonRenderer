@@ -7,15 +7,15 @@
 //    integrated or discrete), CPU, system memory and display refresh rate.
 // 2. Calibration: the first second or so of real frames is measured with GPU
 //    timestamps and split into a cost that scales with the output resolution
-//    and one that scales with glossy-lighting work. That cost model
+//    and one that scales with the lighting resolution. That cost model
 //    predicts every quality preset, and the engine picks the highest one that
 //    meets the frame-rate target. The result is cached per GPU and driver in
 //    photon_live.ini, so later launches start at the right preset at once.
-// 3. Dynamic resolution: every few frames, glossy-reflection resolution is steered
+// 3. Dynamic resolution: every frame, the lighting resolution is steered
 //    within the preset's range to hold the target (the output stays native).
 // 4. Scalability presets in the style of Unreal Engine's scalability groups:
-//    Low / Medium / High / Epic / Cinematic, each a bundle of glossy scale
-//    range, bounces, glossy-filter passes and detail filtering.
+//    Low / Medium / High / Epic / Cinematic, each a bundle of lighting
+//    resolution range, bounces, denoiser passes and detail filtering.
 //
 // Everything is overridable: keys at run time, --quality / --target-fps /
 // --scale on the command line, or by editing photon_live.ini.
@@ -42,12 +42,12 @@ enum class QualityLevel : std::uint32_t
 struct QualityPreset
 {
     const char* name;
-    float minScale;  // dynamic resolution range of glossy reflections
+    float minScale;  // dynamic resolution range of the lighting
     float maxScale;
     std::uint32_t bounces;
-    std::uint32_t denoisePasses;  // legacy name: glossy reflection filter passes
-    float detailBias;             // > 1 filters procedural detail earlier
-    float screenScale;            // screen percentage of the geometry passes (1 = native)
+    std::uint32_t denoisePasses;
+    float detailBias;   // > 1 filters procedural detail earlier
+    float screenScale;  // screen percentage of the geometry passes (1 = native)
 };
 
 const QualityPreset& Preset(QualityLevel level) noexcept;
@@ -80,13 +80,13 @@ struct PerfConfig
     QualityLevel quality = QualityLevel::High;
     float targetFps = 0.0f;  // 0: chosen from the hardware
     bool dynamicResolution = true;
-    float fixedScale = 0.0f;        // > 0: fixed glossy-reflection scale (dynamic off)
+    float fixedScale = 0.0f;        // > 0: fixed lighting scale (dynamic off)
     float screenPercentage = 0.0f;  // > 0: overrides the preset (50..100)
     bool overlay = true;
     // Calibration cache.
     std::string calibratedKey;
     double nativeMsPerMpx = 0.0;  // ms per million output pixels
-    double lightMsPerMpx = 0.0;   // ms per million glossy-lighting pixels (High settings)
+    double lightMsPerMpx = 0.0;   // ms per million lighting pixels (High settings)
 
     static std::string DefaultPath();
     bool Load(const std::string& path);

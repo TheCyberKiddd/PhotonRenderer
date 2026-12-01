@@ -8,7 +8,7 @@
 
 ## Purpose
 
-The Photon real-time ray tracer: analytic primitives with metallic-roughness PBR and procedural materials, a physically based sky and sun, analytic soft sun shadows and contact occlusion, traced mirror, glass and glossy reflections, probe-volume diffuse global illumination, temporal super-resolution (or in-frame edge anti-aliasing), bloom, auto exposure, and filmic tone mapping. Lighting is computed for the current frame; diffuse GI persists in world-space probes, and temporal history is used for anti-aliasing and upscaling (ADR 0034, 0039). Scalability tiers and dynamic resolution adapt quality to a GPU frame budget (ADR 0036).
+The Photon real-time ray tracer: analytic primitives with metallic-roughness PBR and procedural materials, a physically based sky and sun, analytic soft sun shadows and contact occlusion, traced mirror, glass and glossy reflections, probe-volume diffuse global illumination, in-frame edge anti-aliasing, bloom, auto exposure, and ACES tone mapping. Every frame is a complete image of its own (ADR 0034). It renders in real time: every frame is a finished image, temporal histories are bounded to about half a second, and dynamic resolution holds a GPU frame budget (ADR 0033).
 
 ## Public API
 
@@ -30,8 +30,7 @@ Dependencies are one-way. A module may depend only on modules with a lower
 ## Invariants
 
 - Renders exactly the scene description it is given; it never owns or animates objects.
-- Diffuse GI persists in world-space probes; temporal history is used only for
-  anti-aliasing and upscaling.
+- Every pass advances with elapsed time and a frame index, so captures are reproducible.
 - Shaders are compiled offline and embedded; no runtime shader compilation.
 - Direct3D 12 only until the HLSL path compiles to SPIR-V for these shaders.
 
@@ -47,9 +46,8 @@ Dependencies are one-way. A module may depend only on modules with a lower
 
 ## Budgets
 
-Reference measurement: Intel HD Graphics 530, 1170x800, Auto, 17.6 ms GPU while moving (CHANGELOG.md). Results vary by scene, driver and quality settings.
+Intel HD Graphics 530, 1170x800, default scene, 60 fps budget: Auto settles on Low and holds about 62 fps (15 ms GPU, worst frame 18 ms); a fixed Cinematic tier runs at about 37 fps at the 50% floor. Cinematic at full resolution: 68 ms.
 
 ## Roadmap
 
-Next: triangle-mesh tracing, then shared-texture presentation for hosts with a
-GPU UI.
+Phases 35.

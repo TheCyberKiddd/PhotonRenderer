@@ -6,16 +6,16 @@
 // TargetedGPUHeadRoom, Min/MaxScreenPercentage). The temporal upscaler
 // reconstructs the output resolution from the jittered render samples, so a
 // lower render resolution costs sharpness gradually instead of features: the
-// preset's bounces, effects and glossy-filter settings stay as they are.
+// preset's bounces, effects and denoiser stay as they are on every GPU.
 //
 // The controller keeps a two-term cost model fitted from GPU timestamps:
 //
 //   frame ms = nativeCost * render pixels + lightingCost * lighting pixels
 //
-// (visibility, materials, light visibility and post scale with the render
-// resolution; probe updates, glossy reflections and shading scale with the
-// lighting resolution). Each frame it solves for the largest single
-// resolution factor s that fits the budget minus the headroom, where
+// (visibility, materials, shadows and post scale with the render resolution;
+// path tracing and denoising with the lighting resolution). Each frame it
+// solves for the largest single resolution factor s that fits the budget minus
+// the headroom, where
 //
 //   screen percentage = maxScreen * s     (never under minScreen)
 //   lighting fraction = maxLighting * s   (never under minLighting)
